@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<title>Flight Radar Final</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+body { margin:0; background:#0b1f2a; }
+#map { height:100vh; }
+.plane { font-size:16px; }
+</style>
+
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([20,0],2);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+opacity:0.3
+}).addTo(map);
+
+let planes = [];
+
+// airline colors
+function airlineColor(callsign){
+if(!callsign) return "#ffd400";
+if(callsign.startsWith("DAL")) return "#ff0000";
+if(callsign.startsWith("UAL")) return "#005daa";
+if(callsign.startsWith("AAL")) return "#cccccc";
+if(callsign.startsWith("SWA")) return "#f9a825";
+return "#ffd400";
+}
+
+function icon(angle,color){
+return L.divIcon({
+className:'',
+html:`<div class="plane" style="color:${color}; transform: rotate(${angle}deg)">✈</div>`
+});
+}
+
+// load real flights
+async function loadFlights(){
+try{
+let proxy = "https://api.allorigins.win/raw?url=";
+let target = encodeURIComponent("https://opensky-network.org/api/states/all");
+
+let res = await fetch(proxy + target);
+let data = await res.json();
+
+planes.forEach(p=>{
+map.removeLayer(p.marker);
+map.removeLayer(p.line);
+});
+
+planes = [];
+
+data.states.slice(0,80).forEach(f=>{
+let lat = f[6];
+let lon = f[5];
+let callsign = f[1];
+let heading = f[10] || 0;
+let speed = f[9] || 0;
+
+if(!lat || !lon) return;
+
+// calculate forward point
+let destLat = lat + Math.cos(heading*Math.PI/180) * 5;
+let destLon = lon + Math.sin(heading*Math.PI/180) * 5;
+
+// yellow line (direction)
+let line = L.polyline([[lat,lon],[destLat,destLon]],{
+color:'#ffd400',
+weight:2,
+opacity:0.8
+}).addTo(map);
+
+let color = airlineColor(callsign);
+
+let marker = L.marker([lat,lon],{
+icon:icon(heading,color)
+}).addTo(map);
+
+marker.bindPopup(
+"<b>"+(callsign || "Unknown")+"</b><br>"+
+"Speed: "+speed+"<br>"+
+"Heading: "+heading
+);
+
+planes.push({marker,line});
+});
+
+}catch(e){
+console.log("API blocked");
+}
+}
+
+// smooth update loop
+setInterval(loadFlights, 8000);
+loadFlights();
+</script>
+
+</body>
+</html>
